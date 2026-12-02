@@ -4,13 +4,13 @@
 
 出典の p. (27) を引用します。
 
-> 著作権法にもとづき，著者および講談社の同意を得ずして，次項以降のプログラム内容を営利目的に利用することはできない　１９７８年１月
+> 著作権法にもとづき，著者および講談社の同意を得ずして，次頁以降のプログラム内容を営利目的に利用することはできない　１９７８年１月
 
 現在は次を揃えています。
 
-- 正規化済みバイナリ: [`build/dendai-tiny-basic.bin`](/root/work/dendai-tiny-basic/build/dendai-tiny-basic.bin)
-- 逆アセンブル結果: [`dendai-tiny-basic.asm`](/root/work/dendai-tiny-basic/dendai-tiny-basic.asm)
-- MEK6800D2 quickload: [`build/dendai-tiny-basic.d2`](/root/work/dendai-tiny-basic/build/dendai-tiny-basic.d2)
+- 正規化済みバイナリ: [`build/dendai-tiny-basic.bin`](build/dendai-tiny-basic.bin)
+- 逆アセンブル結果: [`dendai-tiny-basic.asm`](dendai-tiny-basic.asm)
+- MEK6800D2 quickload: [`build/dendai-tiny-basic.d2`](build/dendai-tiny-basic.d2)
 
 ## このリポジトリでできること
 
@@ -58,7 +58,7 @@ python3 scripts/run_harness.py build/dendai-tiny-basic.bin
 REPL では `Ctrl-C` が Tiny BASIC への Break、`Ctrl-D` がホスト側 REPL の終了です。
 実行中の `Ctrl-C` は処理を中断して `READY` に戻り、登録済みプログラムを編集・再実行できます。
 
-サンプル BASIC プログラム [`demos/sample.bas`](/root/work/dendai-tiny-basic/demos/sample.bas) をハーネスで流す例です。
+サンプル BASIC プログラム [`demos/sample.bas`](demos/sample.bas) をハーネスで流す例です。
 
 ```bash
 python3 scripts/run_harness.py build/dendai-tiny-basic.bin demos/sample.bas \
@@ -300,19 +300,15 @@ Ctrl-CもPCの強制変更ではなく、文字 `$03` を渡して本体の中�
 - 不正な文字列や複雑な式は登録時にPythonで拒否せず、実行時に本体が判定します。
   従来の「括弧17段でERROR 150」はPython独自の制限でした。括弧17段だけの式は本体で正常に評価されます。
 
-即時実行の行末には本体の修正も加えました。元の `$02CD` はNULの後を次の保存行とみなすため、
-無変換の `PRINT 4` が4の出力後に `ERROR 180` になります。
-生成時に `$02CD–$02CF` を `JMP $0963` に置換し、ヘルパー `$0963–$0975` で
-コロンなら次の文、NULかつ入力バッファ（Xの上位バイトが0）ならREADY、
-それ以外なら次の保存行へ進めます。入力領域はページ0、保存プログラムは `$0980` 以降という本体の配置に基づきます。
-これは転記訂正ではなく動作修正です。AUTOヘルパー `$0950–$0962` と保存領域には重なりません。
+[`dendai-tiny-basic.dump`](dendai-tiny-basic.dump) の `$02B0` は、`scan/1.png` および PDF 7ページ（書籍 p.(27)）を再確認のうえ、斜線付きゼロ `0E`（`STX $0E`：現在行ポインタ保存）の転記誤り（旧 `DE`）を訂正済みです。これにより即時実行の終端復帰、`AUTO n`、`STOP` 後の `RETURN` 再開、RUN 時エラーの該当行表示、5〜8段ネスト `FOR` ループがすべて本体本来のコードのまま動作するため、以前設けていた `AUTO`・即時実行終端のヘルパーパッチ（`$0950–$0975`）は撤去しました。
 
 ## 制限
 
-- `AUTO n` は raw dump のままだと `n - 10` を保存したあと通常のコマンド処理へ戻ってしまい、`AUTO 10` が `ERROR 180` になります。生成物では `scripts/normalize_dump.py` の helper patch により `$019F` の呼び出し先を `$0950` へ差し替え、`10 `、`20 `、... の番号付き prompt へ入るようにしています。
 - 配列添字処理は raw dump の `$0629` で `$054E` を呼んでおり、ソース位置を示す X が式スタックの位置に変わって `ERROR 180` になります。生成時に `$062B` を `$4E` から `$65` へ補正して `$0565` を呼び、ソース位置を保持します。元ダンプは変更していません。`@(e)` / `%(e)` は本体の符号付き2バイト配列として扱い、絶対アドレスの1バイト参照 `#(e)` とは区別します。
   掲載値 `$4E` と周辺命令はスキャンと一致します。命令列の解析と独立した6800 CPUコアでの実行により、掲載コードの不具合と確認しました。本README末尾の「掲載ダンプの配列処理の検証」を参照してください。
-- CPU は BASIC 本体とテスト済みの `USR` ルーチンに必要な命令を対象としています。`DAA`、`SWI` などの未対応命令は明示的に停止し、周辺回路・実機タイミング・ROM monitor 全体は再現しません。
+- 掲載コードの `$02C8: JSR $0456; BNE $02C8` は文末の余分なトークンを読み飛ばす処理を持たないため、`LET`/`FOR`/`NEXT` などの後ろに不正な文字が続くと停止せずループします。
+- CPU は BASIC 本体とテスト済みの `USR` ルーチンに必要な MC6800 命令を対象としています。`DAA`、`SWI` などの未対応命令や MC6801 専用命令（`LSRD`/`ASLD`/`LDD`/`STD` 等）は明示的に停止し、周辺回路・実機タイミング・ROM monitor 全体は再現しません。
+- [`build/dendai-tiny-basic.d2`](build/dendai-tiny-basic.d2) は MIKBUG 系のモニタ入口（`$E1AC`/`$E1D1`/`$E0D0`）および PIA `$8004` を前提としているため、標準 JBUG 搭載の MEK6800D2 ではそのまま入出力できません。
 - プログラム容量は BASIC 本体のメモリ検査で判定します。Python 側で入力行のサイズを累積する処理はなく、`NEW`、行の削除・置換、入力拒否を本体の動作に従って扱います。
 - ハーネスはカセット・テープ入出力を持たないため、`LOAD` の実機動作は再現していません。
 - `INPUT` については、README で確認済みとして挙げているのは数値変数入力です。
@@ -326,21 +322,23 @@ Ctrl-CもPCの強制変更ではなく、文字 `$03` を渡して本体の中�
 
 ## ファイル構成
 
-- [`dendai-tiny-basic.dump`](/root/work/dendai-tiny-basic/dendai-tiny-basic.dump): 元のダンプ
-- [`dendai-tiny-basic.asm`](/root/work/dendai-tiny-basic/dendai-tiny-basic.asm): 現在の逆アセンブル
-- [`demos/`](/root/work/dendai-tiny-basic/demos): BASIC デモ集
-  - [`demos/sample.bas`](/root/work/dendai-tiny-basic/demos/sample.bas): サンプル BASIC プログラム
-  - [`demos/mp_array.bas`](/root/work/dendai-tiny-basic/demos/mp_array.bas): 配列変数と `#(addr)` の基本動作デモ
-  - [`demos/mp_addsub.bas`](/root/work/dendai-tiny-basic/demos/mp_addsub.bas): multi-precision 加減算デモ
-  - [`demos/mp_scale.bas`](/root/work/dendai-tiny-basic/demos/mp_scale.bas): multi-precision 倍算デモ
-  - [`demos/mp_div_small.bas`](/root/work/dendai-tiny-basic/demos/mp_div_small.bas): multi-precision 除算デモ
-  - [`demos/pi-010.bas`](/root/work/dendai-tiny-basic/demos/pi-010.bas): 10 桁円周率デモ
-  - [`demos/pi-050.bas`](/root/work/dendai-tiny-basic/demos/pi-050.bas): 50 桁円周率デモ
-  - [`demos/pi-100.bas`](/root/work/dendai-tiny-basic/demos/pi-100.bas): 100 桁円周率デモ
-- [`scripts/normalize_dump.py`](/root/work/dendai-tiny-basic/scripts/normalize_dump.py): dump を raw binary に正規化
-- [`scripts/disassemble.py`](/root/work/dendai-tiny-basic/scripts/disassemble.py): 逆アセンブル生成
-- [`scripts/run_harness.py`](/root/work/dendai-tiny-basic/scripts/run_harness.py): 6800 ハーネス実行
-- [`scripts/update_artifacts.py`](/root/work/dendai-tiny-basic/scripts/update_artifacts.py): 生成物更新と整合性確認
+- [`dendai-tiny-basic.dump`](dendai-tiny-basic.dump): 元のダンプ（`$02B0` 訂正済み）
+- [`dendai-tiny-basic.asm`](dendai-tiny-basic.asm): 現在の逆アセンブル
+- [`demos/`](demos): BASIC デモ集
+  - [`demos/sample.bas`](demos/sample.bas): サンプル BASIC プログラム
+  - [`demos/mp_array.bas`](demos/mp_array.bas): 配列変数 `@(e)` の基本動作デモ
+  - [`demos/mp_addsub.bas`](demos/mp_addsub.bas): multi-precision 加減算デモ
+  - [`demos/mp_scale.bas`](demos/mp_scale.bas): multi-precision 倍算デモ
+  - [`demos/mp_div_small.bas`](demos/mp_div_small.bas): multi-precision 除算デモ
+  - [`demos/pi-010.bas`](demos/pi-010.bas): 10 桁円周率デモ
+  - [`demos/pi-050.bas`](demos/pi-050.bas): 50 桁円周率デモ
+  - [`demos/pi-100.bas`](demos/pi-100.bas): 100 桁円周率デモ
+- [`scripts/normalize_dump.py`](scripts/normalize_dump.py): dump を raw binary に正規化
+- [`scripts/disassemble.py`](scripts/disassemble.py): 逆アセンブル生成
+- [`scripts/build_mekd2_quickload.py`](scripts/build_mekd2_quickload.py): MEK6800D2 quickload 生成
+- [`scripts/run_harness.py`](scripts/run_harness.py): 6800 ハーネス実行
+- [`scripts/update_artifacts.py`](scripts/update_artifacts.py): 生成物更新と整合性確認
+- [`tests/`](tests): 回帰テスト群
 
 ## 掲載ダンプの配列処理の検証
 
@@ -361,7 +359,7 @@ Ctrl-CもPCの強制変更ではなく、文字 `$03` を渡して本体の中�
 
 ### スキャンと命令列
 
-[scan/2.png](scan/2.png) で `$04D2–$04D6`、`$054E–$0552`、
+`scan/2.png` で `$04D2–$04D6`、`$054E–$0552`、
 `$0565`、`$0629–$062E`、`$06A0–$06B3` を照合した。
 
 ```asm

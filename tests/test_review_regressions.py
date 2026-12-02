@@ -110,14 +110,73 @@ def test_multi_prompt_extension_is_not_silently_expanded():
 
 
 def test_direct_end_fix_is_in_image_not_source_transport():
-    original = bytearray(IMAGE)
-    original[0x02CD - 0x0100:0x02D0 - 0x0100] = bytes.fromhex("08 24 DF")
-    bad = run_session(bytes(original), [b"PRINT 4\r"], 500_000)
+    bad_image = bytearray(IMAGE)
+    bad_image[0x02B0 - 0x0100] = 0xDE
+    bad = run_session(bytes(bad_image), [b"PRINT 4\r"], 500_000)
     good = run("PRINT 4")
     assert "ERROR 180" in bad.text
     assert "\r\n4\r\n" in good.text
     assert "ERROR" not in good.text
     assert good.reason == "input_exhausted"
+
+
+def test_run_mode_error_prints_failing_line():
+    run_err = run("10 PRINT 1/0", "RUN")
+    assert run_err.reason == "input_exhausted"
+    assert "ERROR 140\r\n10 PRINT 1/0\r\n" in run_err.text
+
+    direct_err = run("PRINT 1/0")
+    assert direct_err.reason == "input_exhausted"
+    assert "ERROR 140\r\nREADY" in direct_err.text
+
+
+def test_stop_direct_inspection_and_return_resume():
+    result = run("10 LET A=42", "20 STOP", "30 PRINT 99", "40 END", "RUN", "PRINT A", "RETURN")
+    assert result.reason == "input_exhausted"
+    assert "ERROR" not in result.text
+    assert "\r\n42\r\n" in result.text
+    assert "\r\n99\r\n" in result.text
+
+
+def test_nested_for_loops_up_to_eight_levels():
+    lines = [f"{(i + 1) * 10} FOR {chr(65 + i)}=1 TO 1" for i in range(7)]
+    lines.append("80 FOR H=1 TO 2")
+    lines.append("90 PRINT H")
+    for i in range(7, -1, -1):
+        lines.append(f"{(17 - i) * 10} NEXT {chr(65 + i)}")
+    lines.extend(["180 END", "RUN"])
+    ok = run(*lines)
+    assert ok.reason == "input_exhausted"
+    assert "ERROR" not in ok.text
+    assert "\r\n1\r\n2\r\n" in ok.text
+
+    too_deep = [f"{(i + 1) * 10} FOR {chr(65 + i)}=1 TO 1" for i in range(9)] + ["RUN"]
+    err = run(*too_deep)
+    assert err.reason == "input_exhausted"
+    assert "ERROR 210\r\n90 FOR I=1 TO 1\r\n" in err.text
+
+
+def test_auto_works_natively_and_stores_program():
+    result = run_session(
+        IMAGE,
+        [b"AUTO 10\r", b"PRINT 1\r", b"PRINT 2\r", b"\x03", b"LIST\r", b"RUN\r"],
+        1_500_000,
+    )
+    assert result.reason == "input_exhausted"
+    assert "ERROR" not in result.text
+    assert "10 PRINT 1" in result.text
+    assert "20 PRINT 2" in result.text
+    assert "\r\n1\r\n2\r\n" in result.text
+
+
+def test_disassembled_asm_covers_keyword_handlers_without_6801_ops():
+    asm_text = (ROOT / "dendai-tiny-basic.asm").read_text()
+    for label in ("L032C ", "L06D2 ", "L06E3 ", "L0750 ", "L0790 ", "L07EF "):
+        assert label in asm_text
+    assert "AUTO_HELPER" not in asm_text
+    assert "DIRECT_END_HELPER" not in asm_text
+    for mnemonic in ("\tlsrd", " lsrd", "\tasld", " asld", " ldd ", " std "):
+        assert mnemonic not in asm_text
 
 
 @pytest.mark.parametrize("line, expected", [
@@ -178,7 +237,7 @@ def test_array_subscript_expression_and_memory_are_distinct():
     (0x65, 0x1004, 0x0200),
 ])
 def test_array_call_contract_without_source_translation(operand, expected_x, stop):
-    """Same initial state as the independent EmulatorKit probe in docs/."""
+    """Same initial state as the independent EmulatorKit probe in README.md."""
     image = bytearray(IMAGE)
     image[0x062B - 0x0100] = operand
     cpu = CPU6800(image, Monitor(deque(), []))

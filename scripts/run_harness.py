@@ -22,8 +22,6 @@ class UnknownExternal(Exception):
     pass
 
 
-DEFAULT_MONITOR_STACK = 0xD900
-MONITOR_STACK_SLOT = 0xA047
 EXTERNAL_ROUTINES = {0xE0D0, 0xE1AC, 0xE1D1}
 
 
@@ -92,8 +90,6 @@ class CPU6800:
         self.steps = 0
         self.trace: list[tuple[int, int]] = []
         self.current_instruction_pc: int | None = None
-        # Tiny BASIC restores the monitor stack pointer from this scratch slot.
-        self.write16(MONITOR_STACK_SLOT, DEFAULT_MONITOR_STACK)
 
     def ccr(self) -> int:
         return (self.h << 5) | (self.i << 4) | (self.n << 3) | (self.z << 2) | (self.v << 1) | self.c
@@ -109,7 +105,11 @@ class CPU6800:
     def read8(self, addr: int) -> int:
         if (addr & 0xFFFF) == 0x8004:
             # SWTBUG/MIKBUG BREAK check reads the console status bit here.
-            return 0x00 if self.monitor.input_bytes else 0x80
+            # Only report a pending character when Break ($03) is at the head
+            # of the queue so buffered normal input is not consumed by echoes.
+            if self.monitor.input_bytes and self.monitor.input_bytes[0] == 0x03:
+                return 0x00
+            return 0x80
         return self.mem[addr & 0xFFFF]
 
     def write8(self, addr: int, value: int) -> None:
@@ -175,13 +175,6 @@ class CPU6800:
         self.c = 1 if total < 0 else 0
         self.v = 1 if ((left ^ right) & (left ^ result) & 0x80) != 0 else 0
         return self.set_nz8(result)
-
-    def sub16(self, left: int, right: int) -> int:
-        total = left - right
-        result = total & 0xFFFF
-        self.c = 1 if total < 0 else 0
-        self.v = 1 if ((left ^ right) & (left ^ result) & 0x8000) != 0 else 0
-        return self.set_nz16(result)
 
     def branch(self, condition: bool, offset: int) -> None:
         if condition:
@@ -422,26 +415,6 @@ class CPU6800:
             self.a = self.set_nz8(((old & 0x80) | (old >> 1)) & 0xFF)
             self.v = self.n ^ self.c
             return
-        if m == "lsrd":
-            value = ((self.a << 8) | self.b) & 0xFFFF
-            self.c = value & 1
-            value >>= 1
-            self.a = (value >> 8) & 0xFF
-            self.b = value & 0xFF
-            self.n = 0
-            self.z = 1 if value == 0 else 0
-            self.v = self.n ^ self.c
-            return
-        if m == "asld":
-            value = ((self.a << 8) | self.b) & 0xFFFF
-            self.c = 1 if value & 0x8000 else 0
-            value = (value << 1) & 0xFFFF
-            self.a = (value >> 8) & 0xFF
-            self.b = value & 0xFF
-            self.n = 1 if value & 0x8000 else 0
-            self.z = 1 if value == 0 else 0
-            self.v = self.n ^ self.c
-            return
         if m == "asla":
             old = self.a
             self.c = 1 if old & 0x80 else 0
@@ -658,12 +631,6 @@ class CPU6800:
             self.set_nz16(self.sp)
             self.v = 0
             return
-        if m == "std":
-            value = ((self.a << 8) | self.b) & 0xFFFF
-            self.write16(ea, value)
-            self.set_nz16(value)
-            self.v = 0
-            return
         if m == "subb":
             self.b = self.sub8(self.b, val8 if op.mode != "imm8" else imm8)
             return
@@ -715,10 +682,7 @@ class CPU6800:
             self.v = 0
             return
         if m == "jsr":
-            if op.mode == "dir":
-                target = raw[1]
-            else:
-                target = ea
+            target = ea
             if target in EXTERNAL_ROUTINES:
                 self.call_external(target, jump=False)
             else:

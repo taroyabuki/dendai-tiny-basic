@@ -8,15 +8,13 @@ from pathlib import Path
 
 BASE = 0x0100
 MANUAL_DATA_RANGES = [
-    (0x087E, 0x093B),
+    (0x087E, 0x093F),
 ]
 NAMED_LABELS = {
     0x0100: "ENTRY",
     0x087E: "KEYWORD_TABLE",
     0x0927: "ERROR_MSG",
     0x092E: "READY_MSG",
-    0x0950: "AUTO_HELPER",
-    0x0963: "DIRECT_END_HELPER",
 }
 
 
@@ -30,8 +28,6 @@ class Op:
 
 OPS: dict[int, Op] = {
     0x01: Op("nop", "inh", 1),
-    0x04: Op("lsrd", "inh", 1),
-    0x05: Op("asld", "inh", 1),
     0x06: Op("tap", "inh", 1),
     0x07: Op("tpa", "inh", 1),
     0x08: Op("inx", "inh", 1),
@@ -145,7 +141,6 @@ OPS: dict[int, Op] = {
     0x9A: Op("oraa", "dir", 2),
     0x9B: Op("adda", "dir", 2),
     0x9C: Op("cpx", "dir", 2),
-    0x9D: Op("jsr", "dir", 2),
     0x9E: Op("lds", "dir", 2),
     0x9F: Op("sts", "dir", 2),
     0xA0: Op("suba", "idx", 2),
@@ -188,7 +183,6 @@ OPS: dict[int, Op] = {
     0xC9: Op("adcb", "imm8", 2),
     0xCA: Op("orab", "imm8", 2),
     0xCB: Op("addb", "imm8", 2),
-    0xCC: Op("ldd", "imm16", 3),
     0xCE: Op("ldx", "imm16", 3),
     0xD0: Op("subb", "dir", 2),
     0xD1: Op("cmpb", "dir", 2),
@@ -201,8 +195,6 @@ OPS: dict[int, Op] = {
     0xD9: Op("adcb", "dir", 2),
     0xDA: Op("orab", "dir", 2),
     0xDB: Op("addb", "dir", 2),
-    0xDC: Op("ldd", "dir", 2),
-    0xDD: Op("std", "dir", 2),
     0xDE: Op("ldx", "dir", 2),
     0xDF: Op("stx", "dir", 2),
     0xE0: Op("subb", "idx", 2),
@@ -216,8 +208,6 @@ OPS: dict[int, Op] = {
     0xE9: Op("adcb", "idx", 2),
     0xEA: Op("orab", "idx", 2),
     0xEB: Op("addb", "idx", 2),
-    0xEC: Op("ldd", "idx", 2),
-    0xED: Op("std", "idx", 2),
     0xEE: Op("ldx", "idx", 2),
     0xEF: Op("stx", "idx", 2),
     0xF0: Op("subb", "ext", 3),
@@ -231,8 +221,6 @@ OPS: dict[int, Op] = {
     0xF9: Op("adcb", "ext", 3),
     0xFA: Op("orab", "ext", 3),
     0xFB: Op("addb", "ext", 3),
-    0xFC: Op("ldd", "ext", 3),
-    0xFD: Op("std", "ext", 3),
     0xFE: Op("ldx", "ext", 3),
     0xFF: Op("stx", "ext", 3),
 }
@@ -308,7 +296,7 @@ def decode_one(image: bytes, address: int) -> Decoded | None:
         operand = f"#$%02X" % raw[1]
     elif op.mode == "imm16":
         value = (raw[1] << 8) | raw[2]
-        if op.mnemonic in {"ldx", "lds", "ldd", "cpx"} and is_internal(value, image):
+        if op.mnemonic in {"ldx", "lds", "cpx"} and is_internal(value, image):
             operand = f"#{label_for(value, image)}"
             targets.append(value)
         else:
@@ -333,11 +321,36 @@ def decode_one(image: bytes, address: int) -> Decoded | None:
     return Decoded(address=address, op=op, bytes_=raw, text=text, targets=targets, falls_through=falls_through)
 
 
+def keyword_table_entries(image: bytes) -> list[int]:
+    """Extract internal code entry points from the Tiny BASIC keyword table."""
+    entries: list[int] = []
+    pos = 0x087E - BASE
+    end = min(0x0927 - BASE, len(image))
+    while pos + 2 < end:
+        if image[pos] == 0xFF:
+            target = (image[pos + 1] << 8) | image[pos + 2]
+            pos += 3
+        else:
+            while pos < end:
+                ch = image[pos]
+                pos += 1
+                if ch & 0x80:
+                    break
+            if pos + 1 >= len(image):
+                break
+            target = (image[pos] << 8) | image[pos + 1]
+            pos += 2
+        if is_internal(target, image) and not in_manual_data(target):
+            entries.append(target)
+    return entries
+
+
 def discover_code(image: bytes) -> tuple[dict[int, Decoded], set[int], set[int]]:
     decoded: dict[int, Decoded] = {}
-    internal_targets: set[int] = {BASE}
+    seeds = [BASE, *keyword_table_entries(image)]
+    internal_targets: set[int] = set(seeds)
     external_targets: set[int] = set()
-    queue = [BASE]
+    queue = list(seeds)
     seen: set[int] = set()
 
     while queue:

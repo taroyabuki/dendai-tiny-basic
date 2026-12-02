@@ -36,41 +36,9 @@ def parse_u8(value: str) -> int:
 ADDRESS_PREFIX = re.compile(r"^\s*([0-9A-Fa-f]{4}):\s*(.*)$")
 
 
-AUTO_FIX_PATCHES = {
-    0x019F: 0xBD,
-    0x01A0: 0x09,
-    0x01A1: 0x50,
-    0x0950: 0xBD,
-    0x0951: 0x06,
-    0x0952: 0x9E,
-    0x0953: 0x6D,
-    0x0954: 0x00,
-    0x0955: 0x26,
-    0x0956: 0x0B,
-    0x0957: 0x80,
-    0x0958: 0x0A,
-    0x0959: 0xC2,
-    0x095A: 0x00,
-    0x095B: 0x97,
-    0x095C: 0x09,
-    0x095D: 0xD7,
-    0x095E: 0x08,
-    0x095F: 0x7E,
-    0x0960: 0x01,
-    0x0961: 0xDC,
-    0x0962: 0x39,
-}
-
 # The array subscript must leave X at the source cursor. $054E also moves
 # X to the expression stack; calling the factor parser at $0565 avoids that.
 ARRAY_FIX_PATCHES = {0x062B: 0x65}
-
-# Runtime correction, not a scan transcription correction. At end of a
-# direct line X points into page-zero input RAM, not a stored line record.
-DIRECT_END_FIX_PATCHES = dict(zip(range(0x02CD, 0x02D0), bytes.fromhex("7E 09 63")))
-DIRECT_END_FIX_PATCHES.update(dict(zip(range(0x0963, 0x0976), bytes.fromhex(
-    "25 0A DF 04 96 04 27 08 08 7E 02 AF 08 7E 02 BA 7E 01 CB"
-))))
 
 
 def parse_tokens(text: str, base: int) -> list[int]:
@@ -147,9 +115,7 @@ def main() -> int:
     values = parse_tokens(args.dump.read_text(), base)
     corrections = load_corrections(args.corrections)
     applied: list[dict[str, str]] = []
-    applied.extend(apply_patch_bytes(values, base, AUTO_FIX_PATCHES))
     applied.extend(apply_patch_bytes(values, base, ARRAY_FIX_PATCHES))
-    applied.extend(apply_patch_bytes(values, base, DIRECT_END_FIX_PATCHES))
     if corrections:
         for address, replacement in sorted(corrections.items()):
             offset = address - base

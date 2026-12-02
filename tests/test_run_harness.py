@@ -10,8 +10,6 @@ from unittest import mock
 
 from scripts.run_harness import (
     CPU6800,
-    DEFAULT_MONITOR_STACK,
-    MONITOR_STACK_SLOT,
     Monitor,
     build_input,
     format_memory,
@@ -167,24 +165,21 @@ class RunHarnessTests(unittest.TestCase):
         self.assertEqual(cpu.read8(cpu.sp + 1), 0x01)
         self.assertEqual(cpu.read8(cpu.sp + 2), 0x0102 & 0xFF)
 
-    def test_monitor_stack_slot_starts_with_default_pointer(self) -> None:
-        cpu = CPU6800(bytes([0x01]), Monitor(input_bytes=deque(), output=[]))
-
-        self.assertEqual(cpu.read16(MONITOR_STACK_SLOT), DEFAULT_MONITOR_STACK)
-
     def test_current_rom_stop_handler_calls_internal_l067b(self) -> None:
         image = BUILD_IMAGE.read_bytes()
 
         self.assertEqual(image[0x01AB - 0x0100 : 0x01B3 - 0x0100], bytes([0xBD, 0x03, 0x2C, 0xBD, 0x06, 0x7B, 0x20, 0x1D]))
 
-    def test_current_rom_auto_handler_jumps_through_helper(self) -> None:
+    def test_current_rom_uses_native_auto_and_current_line_pointer(self) -> None:
         image = BUILD_IMAGE.read_bytes()
 
-        self.assertEqual(image[0x019F - 0x0100 : 0x01A2 - 0x0100], bytes([0xBD, 0x09, 0x50]))
-        self.assertEqual(
-            image[0x0950 - 0x0100 : 0x0963 - 0x0100],
-            bytes([0xBD, 0x06, 0x9E, 0x6D, 0x00, 0x26, 0x0B, 0x80, 0x0A, 0xC2, 0x00, 0x97, 0x09, 0xD7, 0x08, 0x7E, 0x01, 0xDC, 0x39]),
-        )
+        self.assertEqual(len(image), 2128)
+        self.assertEqual(image[0x019F - 0x0100 : 0x01A2 - 0x0100], bytes([0xBD, 0x06, 0x9E]))
+        self.assertEqual(image[0x02AF - 0x0100 : 0x02B1 - 0x0100], bytes([0xDF, 0x0E]))
+        self.assertEqual(image[0x02CD - 0x0100 : 0x02D0 - 0x0100], bytes([0x08, 0x24, 0xDF]))
+
+    def test_source_dump_has_fixed_current_line_pointer_byte(self) -> None:
+        self.assertEqual(read_dump_byte(0x02B0), 0x0E)
 
     def test_current_rom_auto_prompt_uses_0008_as_line_seed(self) -> None:
         image = BUILD_IMAGE.read_bytes()
@@ -423,20 +418,13 @@ class RunHarnessTests(unittest.TestCase):
         self.assertIn("\r\n20 ", result.text)
         self.assertNotIn("ERROR", result.text)
 
-    def test_unpatched_auto_single_argument_still_returns_early_at_01aa(self) -> None:
-        image = bytearray(BUILD_IMAGE.read_bytes())
-        image[0x019F - 0x0100 : 0x01A2 - 0x0100] = bytes([0xBD, 0x06, 0x9E])
+    def test_misread_02b0_causes_auto_single_argument_error_180(self) -> None:
+        image = self.patched_image({0x02B0: 0xDE})
 
-        result = run_session(
-            bytes(image),
-            [b"AUTO 10\r"],
-            300_000,
-            stop_pcs={0x01AA},
-        )
+        result = run_session(image, [b"AUTO 10\r"], 500_000)
 
-        self.assertEqual(result.reason, "stopped_at_pc $01AA")
-        self.assertEqual(result.cpu.x, 0x0037)
-        self.assertEqual(format_memory(result.cpu, result.cpu.x, 4), "00 00 00 00")
+        self.assertEqual(result.reason, "input_exhausted")
+        self.assertIn("ERROR 180", result.text)
 
     def test_for_next_raw_rom_runs_loop_body_and_documented_variants(self) -> None:
         image = BUILD_IMAGE.read_bytes()
@@ -545,33 +533,12 @@ class RunHarnessTests(unittest.TestCase):
         self.assertEqual(cpu.n, 1)
         self.assertEqual(cpu.z, 0)
 
-    def test_lsrd_shifts_16bit_d_register(self) -> None:
-        cpu = CPU6800(bytes([0x04]), Monitor(input_bytes=deque(), output=[]))
-        cpu.a = 0x12
-        cpu.b = 0x35
-
-        cpu.step()
-
-        self.assertEqual(cpu.a, 0x09)
-        self.assertEqual(cpu.b, 0x1A)
-        self.assertEqual(cpu.c, 1)
-        self.assertEqual(cpu.n, 0)
-        self.assertEqual(cpu.z, 0)
-        self.assertEqual(cpu.v, 1)
-
-    def test_asld_shifts_16bit_d_register(self) -> None:
-        cpu = CPU6800(bytes([0x05]), Monitor(input_bytes=deque(), output=[]))
-        cpu.a = 0x80
-        cpu.b = 0x01
-
-        cpu.step()
-
-        self.assertEqual(cpu.a, 0x00)
-        self.assertEqual(cpu.b, 0x02)
-        self.assertEqual(cpu.c, 1)
-        self.assertEqual(cpu.n, 0)
-        self.assertEqual(cpu.z, 0)
-        self.assertEqual(cpu.v, 1)
+    def test_mc6801_only_opcodes_are_rejected_on_mc6800(self) -> None:
+        for opcode in (0x04, 0x05, 0x9D, 0xCC, 0xDD):
+            with self.subTest(opcode=f"${opcode:02X}"):
+                cpu = CPU6800(bytes([opcode, 0x00, 0x00]), Monitor(input_bytes=deque(), output=[]))
+                with self.assertRaises(NotImplementedError):
+                    cpu.step()
 
     def test_rora_rotates_a_through_carry(self) -> None:
         cpu = CPU6800(bytes([0x46]), Monitor(input_bytes=deque(), output=[]))
@@ -889,7 +856,7 @@ class RunHarnessTests(unittest.TestCase):
             {
                 "name": "ctrl_o",
                 "chunks": [b"10 PRIN\x0fT 2\r", b"LIST\r"],
-                "contains": ["10 PRI 2", "READY"],
+                "contains": ["10 PRIT 2", "READY"],
                 "not_contains": ["ERROR"],
             },
             {
@@ -915,15 +882,15 @@ class RunHarnessTests(unittest.TestCase):
         cases = [
             {
                 "name": "program_line_reentry",
-                "chunks": [b"10 PRI\x18 10 PRINT 2\r", b"LIST\r"],
-                "contains": ["ERROR 180", "READY"],
-                "not_contains": ["10 PRINT 2", "10 PRI\r"],
+                "chunks": [b"10 PRI\x1810 PRINT 2\r", b"LIST\r"],
+                "contains": ["10 PRINT 2", "READY"],
+                "not_contains": ["ERROR", "10 PRI\r"],
             },
             {
                 "name": "direct_mode_reentry",
-                "chunks": [b"PRINT 9\x18 PRINT 3:END\r"],
-                "contains": ["READY"],
-                "not_contains": ["\r\n9\r\n", "\r\n3\r\n", "ERROR"],
+                "chunks": [b"PRINT 9\x18PRINT 3\r"],
+                "contains": ["\r\n3\r\n", "READY"],
+                "not_contains": ["\r\n9\r\n", "ERROR"],
             },
         ]
 

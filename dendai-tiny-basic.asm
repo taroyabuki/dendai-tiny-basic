@@ -1,6 +1,7 @@
 CPU 6800
 *=$0100
 
+MON_0004 equ $0004
 MON_0013 equ $0013
 MON_0014 equ $0014
 MON_0015 equ $0015
@@ -81,12 +82,20 @@ L018B ldx $B6
  staa $00,x
  stx $B8
  rts
- db $8D,$F3,$97,$12,$20,$40,$07,$97
- db $13,$BD,$09,$50,$80,$0A,$C2,$00
+L0196 bsr L018B
+ staa $12
+ bra L01DC
+L019C tpa
+ staa $13
+ jsr L069E
+ suba #$0A
+ sbcb #$00
 L01A6 staa $09
  stab $08
  rts
- db $BD,$03,$2C,$BD,$06,$7B,$20,$1D
+L01AB jsr L032C
+ jsr L067B
+ bra L01D0
 L01B3 ldx #$0980
  stx $B6
  ldaa #$AA
@@ -98,7 +107,7 @@ L01BA inx
  cmpa #$AA
  beq L01BA
  stx $BA
- bsr L018B
+L01C9 bsr L018B
 L01CB lds #$A047
  bsr L024F
 L01D0 jsr L083C
@@ -144,7 +153,7 @@ L0209 ldx $0A
 L0220 bsr L029F
  bcc L0233
  stx $B8
- ldab #$6E
+L0226 ldab #$6E
  bra L0289
 L022A ldaa $12
  beq L027A
@@ -184,12 +193,15 @@ L0264 stx $0A
  bra L02C2
 L026B inx
 L026C inx
- tst $00,x
+L026D tst $00,x
  bne L026C
  rts
- db $DE,$0E,$2B,$04,$8D,$04,$24,$19
+L0272 ldx $0E
+ bmi L027A
+ bsr L027C
+ bcc L0293
 L027A ldx $B6
- ldaa $09
+L027C ldaa $09
  ldab $08
  bmi L0287
  bne L028F
@@ -201,17 +213,22 @@ L028C bsr L026B
  inx
 L028F bsr L02FC
  bhi L028C
- rts
- db $BD,$06,$9E,$5D,$26,$20,$4D,$27
- db $D0,$20,$1B
+L0293 rts
+L0294 jsr L069E
+ tstb
+ bne L02BA
+ tsta
+ beq L026D
+ bra L02BA
 L029F ldaa $BB
  ldab $BA
  suba $B9
  sbcb $B8
  rts
 L02A8 jmp L01D0
- db $8D,$A2,$DE,$B6
-L02AF stx $DE
+L02AB bsr L024F
+ ldx $B6
+L02AF stx $0E
  ldaa $00,x
  asla
  ldaa $0E
@@ -225,18 +242,41 @@ L02C2 lds #$A047
  jsr L0577
 L02C8 jsr L0456
  bne L02C8
- jmp DIRECT_END_HELPER
- db $20,$E8,$5F,$D7,$04,$8D,$16,$24
- db $C6,$49,$48,$48,$48,$48,$79,$00
- db $04,$59,$48,$26,$F9,$08,$8D,$05
- db $25,$EF,$96,$04,$39,$BD,$05,$25
- db $25,$09,$80,$07,$81,$3A,$0C,$2D
- db $02,$81,$40,$39
+ inx
+ bcc L02AF
+ bra L02BA
+L02D2 clrb
+ stab $04
+ bsr L02ED
+ bcc L029F
+L02D9 rola
+ asla
+ asla
+ asla
+ asla
+L02DE rol MON_0004
+ rolb
+ asla
+ bne L02DE
+ inx
+ bsr L02ED
+ bcs L02D9
+ ldaa $04
+ rts
+L02ED jsr L0525
+ bcs L02FB
+ suba #$07
+ cmpa #$3A
+ clc
+ blt L02FB
+ cmpa #$40
+L02FB rts
 L02FC cmpb $00,x
  bne L0302
  cmpa $01,x
 L0302 rts
- db $DF,$0A,$CE,$09,$0C
+L0303 stx $0A
+ ldx #L090C
 L0308 sts $0C
 L030A lds $0A
  des
@@ -260,25 +300,84 @@ L0322 ldaa $00,x
  coma
  bne L030A
  bra L031F
- db $8D,$22,$27,$23,$8D,$40,$27,$08
- db $DF,$0A,$CE,$09,$16,$BD,$05,$77
- db $8D,$12,$27,$13,$81,$3B,$27,$06
- db $81,$2C,$26,$49,$8D,$0F,$08,$8D
- db $03,$26,$E1,$39,$7E,$04,$56,$7E
- db $08,$3C,$BD,$07,$EA,$96,$14,$85
- db $07,$26,$F7,$39,$8D,$29,$7E,$04
- db $3F,$8D,$24,$16,$20,$03,$BD,$07
- db $EA,$D1,$14,$22,$F9,$39,$8D,$DC
- db $81,$22,$27,$04,$81,$27,$26,$0E
- db $16,$08,$20,$02,$8D,$E0,$A6,$00
- db $27,$0B,$08,$11,$26,$F6,$39,$BD
- db $05,$B8,$7E,$06,$A0,$C6,$82,$20
- db $02,$C6,$8C,$7E,$08,$59,$A6,$00
- db $AA,$01,$27,$F5,$8D,$40,$8D,$2C
- db $49,$40,$16,$8D,$2C,$49,$88,$01
- db $46,$8D,$1C,$BD,$02,$FC,$26,$08
- db $4F,$16,$6C,$03,$26,$02,$6C,$02
- db $08,$08,$39
+L032C bsr L0350
+ beq L0353
+L0330 bsr L0372
+ beq L033C
+ stx $0A
+ ldx #L0916
+ jsr L0577
+L033C bsr L0350
+ beq L0353
+ cmpa #$3B
+ beq L034A
+ cmpa #$2C
+ bne L0391
+ bsr L0359
+L034A inx
+ bsr L0350
+ bne L0330
+ rts
+L0350 jmp L0456
+L0353 jmp L083C
+L0356 jsr L07EA
+L0359 ldaa $14
+ bita #$07
+ bne L0356
+ rts
+L0360 bsr L038B
+L0362 jmp L043F
+L0365 bsr L038B
+ tab
+ bra L036D
+L036A jsr L07EA
+L036D cmpb $14
+ bhi L036A
+ rts
+L0372 bsr L0350
+ cmpa #$22
+ beq L037C
+ cmpa #$27
+ bne L038A
+L037C tab
+ inx
+ bra L0382
+L0380 bsr L0362
+L0382 ldaa $00,x
+ beq L0391
+ inx
+ cba
+ bne L0380
+L038A rts
+L038B jsr L05B8
+ jmp L06A0
+L0391 ldab #$82
+ bra L0397
+L0395 ldab #$8C
+L0397 jmp L0859
+L039A ldaa $00,x
+ oraa $01,x
+ beq L0395
+ bsr L03E2
+ bsr L03D0
+ rola
+ nega
+ tab
+ bsr L03D5
+ rola
+ eora #$01
+ rora
+ bsr L03CB
+ jsr L02FC
+ bne L03BC
+ clra
+ tab
+ inc $03,x
+ bne L03BC
+ inc $02,x
+L03BC inx
+ inx
+ rts
 L03BF bsr L03E2
 L03C1 bsr L03D0
  rola
@@ -286,7 +385,7 @@ L03C1 bsr L03D0
  suba $01,x
  sbcb $00,x
  bsr L03D5
- dec MON_0015
+L03CB dec MON_0015
  bne L03C1
 L03D0 rol $03,x
  rol $02,x
@@ -305,9 +404,19 @@ L03E2 ldaa #$10
  clra
  tab
  rts
- db $8D,$F7,$48,$59,$69,$01,$69,$00
- db $24,$04,$AB,$03,$E9,$02,$7A,$00
- db $15,$26,$EF,$08,$08,$7E,$04,$97
+L03E9 bsr L03E2
+L03EB asla
+ rolb
+ rol $01,x
+ rol $00,x
+ bcc L03F7
+ adda $03,x
+ adcb $02,x
+L03F7 dec MON_0015
+ bne L03EB
+ inx
+ inx
+ jmp L0497
 L0401 ldx $00,x
  stx $02
  ldx #$0002
@@ -348,7 +457,7 @@ L043F inc MON_0014
  jmp MON_E1D1
 L0448 tst $00,x
  bpl L0454
- neg $01,x
+L044C neg $01,x
  bne L0452
  dec $00,x
 L0452 com $00,x
@@ -362,30 +471,92 @@ L0456 ldaa $00,x
  cmpa #$3A
  sec
 L0462 rts
- db $8D,$F1,$81,$2D,$26,$04,$8D,$1F
- db $20,$07,$81,$2B,$27,$01,$09,$8D
- db $5C,$DE,$0A,$8D,$DE,$81,$2B,$26
- db $06,$8D,$52,$8D,$0E,$20,$F2,$81
- db $2D,$26,$15,$8D,$02,$20,$F4,$8D
- db $44,$20,$BE,$BD,$06,$A0,$08,$08
+L0463 bsr L0456
+ cmpa #$2D
+ bne L046D
+ bsr L048A
+ bra L0474
+L046D cmpa #$2B
+ beq L0472
+ dex
+L0472 bsr L04D0
+L0474 ldx $0A
+ bsr L0456
+ cmpa #$2B
+ bne L0482
+ bsr L04D0
+L047E bsr L048E
+ bra L0474
+L0482 cmpa #$2D
+ bne L049B
+ bsr L048A
+ bra L047E
+L048A bsr L04D0
+ bra L044C
+L048E jsr L06A0
+ inx
+ inx
 L0493 adda $01,x
  adcb $00,x
- staa $01,x
+L0497 staa $01,x
  stab $00,x
+L049B rts
+L049C jsr L05B8
+ bsr L04D2
+ bsr L0448
+ ldx $0A
  rts
- db $BD,$05,$B8,$8D,$31,$8D,$A5,$DE
- db $0A,$39,$8D,$AE,$81,$3D,$26,$15
- db $31,$31,$5C,$20,$0D,$5F,$8D,$F2
- db $8D,$12,$26,$0A,$8D,$EC,$81,$3E
- db $26,$03,$5C,$08,$4F,$39,$8D,$F6
- db $26,$FB,$8D,$DE,$81,$3C,$26,$F5
- db $CB,$04,$20,$EF,$8D,$5E,$DF,$0A
- db $DE,$80,$39,$8D,$8A,$8D,$D6,$5D
- db $27,$E3,$37,$8D,$82,$BD,$06,$A0
- db $DE,$80,$A0,$01,$E2,$00,$33,$2D
- db $07,$2E,$03,$4D,$27,$01,$57,$57
- db $C4,$01,$E7,$01,$6F,$00,$DE,$04
- db $39
+L04A6 bsr L0456
+ cmpa #$3D
+ bne L04C1
+ ins
+ ins
+ incb
+ bra L04BE
+L04B1 clrb
+ bsr L04A6
+ bsr L04C8
+ bne L04C2
+ bsr L04A6
+L04BA cmpa #$3E
+ bne L04C1
+L04BE incb
+L04BF inx
+ clra
+L04C1 rts
+L04C2 bsr L04BA
+ bne L04C1
+ bsr L04A6
+L04C8 cmpa #$3C
+ bne L04C1
+ addb #$04
+ bra L04BF
+L04D0 bsr L0530
+L04D2 stx $0A
+ ldx $80
+ rts
+L04D7 bsr L0463
+ bsr L04B1
+ tstb
+ beq L04C1
+ pshb
+ bsr L0463
+ jsr L06A0
+ ldx $80
+ suba $01,x
+ sbcb $00,x
+ pulb
+ blt L04F4
+ bgt L04F2
+ tsta
+ beq L04F3
+L04F2 asrb
+L04F3 asrb
+L04F4 andb #$01
+ stab $01,x
+ clr $00,x
+ ldx $04
+ rts
 L04FD bsr L0525
  bcc L0524
  clrb
@@ -417,15 +588,40 @@ L0525 jsr L05AA
  blt L052F
  cmpa #$3A
 L052F rts
- db $8D,$33,$8D,$76,$81,$2A,$26,$0B
- db $8D,$14,$BD,$03,$E9,$DF,$80,$DE
- db $0A,$20,$EF,$81,$2F,$26,$E8,$8D
- db $05,$BD,$03,$9A,$20,$EF,$8D,$15
- db $7E,$04,$D2,$08,$BD,$02,$D2,$20
- db $32,$8D,$0A,$BD,$06,$A0,$8D,$63
- db $A6,$00,$5F,$20,$24,$08,$8D,$95
- db $25,$21,$81,$23,$27,$EB,$81,$24
- db $27,$E1,$DF,$0A,$CE,$08,$F1
+L0530 bsr L0565
+L0532 bsr L05AA
+ cmpa #$2A
+ bne L0543
+ bsr L054E
+ jsr L03E9
+L053D stx $80
+ ldx $0A
+ bra L0532
+L0543 cmpa #$2F
+ bne L052F
+ bsr L054E
+ jsr L039A
+ bra L053D
+L054E bsr L0565
+ jmp L04D2
+L0553 inx
+ jsr L02D2
+ bra L058B
+L0559 bsr L0565
+ jsr L06A0
+ bsr L05C3
+ ldaa $00,x
+ clrb
+ bra L0589
+L0565 inx
+ bsr L04FD
+ bcs L058B
+ cmpa #$23
+ beq L0559
+ cmpa #$24
+ beq L0553
+ stx $0A
+ ldx #L08F1
 L0577 jsr L0308
  ldaa $01,x
  psha
@@ -433,94 +629,360 @@ L0577 jsr L0308
  psha
  ldx $0A
  rts
- db $8D,$3E,$A6,$01,$E6,$00,$DE,$0A
- db $DF,$04,$DE,$80,$09,$09,$9C,$10
- db $2F,$08,$BD,$04,$97,$DF,$80,$DE
- db $04,$39,$C6,$96,$7E,$08,$59,$C6
- db $A0,$20,$F9,$C6,$AA,$20,$F5
+L0583 bsr L05C3
+ ldaa $01,x
+ ldab $00,x
+L0589 ldx $0A
+L058B stx $04
+ ldx $80
+ dex
+ dex
+ cpx $10
+ ble L059D
+L0595 jsr L0497
+ stx $80
+ ldx $04
+ rts
+L059D ldab #$96
+L059F jmp L0859
+L05A2 ldab #$A0
+ bra L059F
+L05A6 ldab #$AA
+ bra L059F
 L05AA jmp L0456
- db $8D,$68,$24,$D2,$A6,$00,$81,$28
- db $26,$EB,$08,$BD,$04,$D7,$A6,$00
- db $81,$29,$26,$E1,$08,$39,$DF,$0A
- db $97,$05,$D7,$04,$DE,$04,$39,$BD
- db $04,$D7,$A6,$00,$81,$2C,$26,$D1
- db $08,$8D,$E0,$DF,$04,$DE,$80,$BD
- db $03,$9A,$20,$B4,$96,$07,$D6,$06
- db $DB,$07,$89,$95,$C9,$AB,$D7,$07
- db $97,$06,$8D,$9A,$20,$E3,$8D,$02
- db $20,$92,$8D,$18,$36,$37,$8D,$0D
- db $36,$37,$8D,$09,$36,$37,$07,$36
- db $8D,$B4,$DF,$0A,$3B,$A6,$00,$81
- db $2C,$26,$04,$08,$7E,$06,$9E,$4F
- db $5F,$39,$8D,$91,$81,$40,$27,$0C
- db $81,$41,$25,$26,$81,$5A,$22,$22
- db $48,$5F,$08,$39,$BD,$05,$65,$BD
- db $06,$A0,$C5,$C0,$26,$11,$0D,$49
- db $59,$9B,$B9,$D9,$B8,$D1,$BA,$26
- db $02,$91,$BB,$24,$02,$0C,$39,$7E
- db $02,$26,$0D,$39,$BD,$04,$A6,$C6
- db $B4,$7E,$08,$59,$BD,$06,$17,$25
- db $F6,$97,$03,$D7,$02,$8D,$ED,$8D
- db $40,$DF,$0A,$DE,$02,$39,$C6,$BE
- db $20,$E7,$5F,$37,$BD,$04,$FD,$25
- db $4F,$7E,$02,$BA,$BD,$05,$65,$8D
- db $2A,$8D,$DE,$16,$20,$63,$9F,$0C
- db $35,$DE,$BC,$8C,$A0,$4A,$27,$DE
- db $09,$09,$AF,$00,$DF,$BC,$30,$9E
- db $0C,$39,$DE,$BC,$8C,$A0,$80,$27
- db $CD,$9F,$0C,$AE,$00,$08,$08,$20
- db $EB,$8D,$16,$DF,$04,$DE,$80,$8C
- db $00,$80,$27,$A3,$A6,$01,$E6,$00
- db $08,$08,$DF,$80,$DE,$04,$39,$DE
- db $0A,$7E,$04,$D7,$4F,$36,$8D,$E1
- db $BD,$01,$A6,$32,$4D,$27,$02,$8D
- db $B5,$BD,$02,$72,$24,$04,$C6,$C8
- db $20,$5A,$7E,$02,$AF,$BD,$04,$56
- db $81,$23,$27,$98,$BD,$06,$51,$A7
- db $01,$E7,$00,$DE,$0A,$39,$8D,$F4
- db $96,$03,$D6,$02,$BD,$05,$8B,$BD
- db $03,$03,$8C,$09,$10,$26,$33,$8D
- db $BE,$BD,$03,$03,$8C,$09,$16,$27
- db $08,$86,$01,$5F,$BD,$05,$89,$20
- db $04,$8D,$AC,$DF,$0A,$96,$0B,$D6
- db $0A,$BD,$05,$8B,$96,$03,$D6,$02
- db $DE,$BE,$8C,$01,$00,$27,$12,$8D
- db $14,$24,$0C,$DE,$BE,$8C,$00,$C0
- db $26,$07,$C6,$D2,$7E,$08,$59,$8D
- db $58,$8D,$10,$20,$4F,$BD,$02,$FC
- db $27,$08,$8D,$4D,$8C,$01,$00,$26
- db $F4,$0D,$39,$8D,$00,$8D,$00,$BD
- db $06,$A0,$09,$09,$7E,$04,$97,$C6
- db $DC,$20,$D9,$BD,$06,$17,$DF,$0A
- db $DE,$BE,$24,$04,$A6,$01,$E6,$00
- db $8D,$DA,$25,$EB,$DF,$BE,$A6,$05
- db $E6,$04,$EE,$00,$BD,$04,$93,$DE
- db $BE,$E1,$02,$0D,$2D,$07,$0C,$2E
- db $04,$A1,$03,$27,$13,$46,$A8,$04
- db $2B,$0E,$8D,$05,$DF,$BE,$DE,$0A
- db $39,$8D,$00,$08,$08,$08,$08,$39
- db $EE,$06,$39,$DF,$02,$96,$02,$27
- db $41,$DE,$10,$DF,$00,$DE,$02,$BD
- db $03,$72,$26,$02,$8D,$37,$BD,$06
- db $17,$25,$2F,$36,$37,$DF,$02,$DE
- db $00,$8D,$37,$26,$09,$86,$3F,$8D
- db $36,$8D,$32,$BD,$01,$2C,$BD,$06
- db $9E,$8D,$1A,$DF,$00,$30,$EE,$00
- db $31,$31,$BD,$04,$97,$DE,$02,$8D
- db $19,$27,$0F,$81,$2C,$26,$03,$08
- db $20,$CC,$7E,$01,$6B,$8D,$04,$26
- db $01,$08,$39,$36,$8D,$04,$81,$2C
- db $32,$39,$7E,$04,$56
+L05AD bsr L0617
+ bcc L0583
+ ldaa $00,x
+ cmpa #$28
+ bne L05A2
+ inx
+L05B8 jsr L04D7
+L05BB ldaa $00,x
+ cmpa #$29
+ bne L05A2
+ inx
+ rts
+L05C3 stx $0A
+ staa $05
+ stab $04
+ ldx $04
+ rts
+L05CC jsr L04D7
+ ldaa $00,x
+ cmpa #$2C
+ bne L05A6
+ inx
+L05D6 bsr L05B8
+ stx $04
+ ldx $80
+ jsr L039A
+ bra L0595
+L05E1 ldaa $07
+ ldab $06
+ addb $07
+ adca #$95
+ adcb #$AB
+ stab $07
+ staa $06
+ bsr L058B
+ bra L05D6
+L05F3 bsr L05F7
+ bra L0589
+L05F7 bsr L0611
+ psha
+ pshb
+ bsr L060A
+ psha
+ pshb
+ bsr L060A
+ psha
+ pshb
+ tpa
+ psha
+ bsr L05BB
+ stx $0A
+ rti
+L060A ldaa $00,x
+ cmpa #$2C
+ bne L0614
+ inx
+L0611 jmp L069E
+L0614 clra
+ clrb
+ rts
+L0617 bsr L05AA
+ cmpa #$40
+ beq L0629
+ cmpa #$41
+ bcs L0647
+ cmpa #$5A
+ bhi L0647
+ asla
+ clrb
+ inx
+ rts
+L0629 jsr L0565
+ jsr L06A0
+ bitb #$C0
+ bne L0644
+ sec
+ rola
+ rolb
+ adda $B9
+ adcb $B8
+ cmpb $BA
+ bne L0640
+ cmpa $BB
+L0640 bcc L0644
+ clc
+ rts
+L0644 jmp L0226
+L0647 sec
+ rts
+L0649 jsr L04A6
+L064C ldab #$B4
+L064E jmp L0859
+L0651 jsr L0617
+ bcs L064C
+L0656 staa $03
+ stab $02
+ bsr L0649
+ bsr L069E
+ stx $0A
+ ldx $02
+ rts
+L0663 ldab #$BE
+ bra L064E
+L0667 clrb
+ pshb
+ jsr L04FD
+ bcs L06BD
+ jmp L02BA
+L0671 jsr L0565
+ bsr L06A0
+ bsr L0656
+ tab
+ bra L06DE
+L067B sts $0C
+ txs
+ ldx $BC
+ cpx #$A04A
+ beq L0663
+ dex
+ dex
+ sts $00,x
+L0689 stx $BC
+ tsx
+ lds $0C
+ rts
+L068F ldx $BC
+ cpx #$A080
+ beq L0663
+ sts $0C
+ lds $00,x
+ inx
+ inx
+ bra L0689
+L069E bsr L06B6
+L06A0 stx $04
+ ldx $80
+ cpx #$0080
+ beq L064C
+ ldaa $01,x
+ ldab $00,x
+ inx
+ inx
+ stx $80
+ ldx $04
+ rts
+L06B4 ldx $0A
+L06B6 jmp L04D7
+L06B9 clra
+L06BA psha
+ bsr L069E
+L06BD jsr L01A6
+ pula
+ tsta
+ beq L06C6
+ bsr L067B
+L06C6 jsr L0272
+ bcc L06CF
+ ldab #$C8
+ bra L0729
+L06CF jmp L02AF
+L06D2 jsr L0456
+ cmpa #$23
+ beq L0671
+L06D9 jsr L0651
+ staa $01,x
+L06DE stab $00,x
+ ldx $0A
+ rts
+L06E3 bsr L06D9
+ ldaa $03
+ ldab $02
+ jsr L058B
+ jsr L0303
+ cpx #L0910
+ bne L0727
+ bsr L06B4
+ jsr L0303
+ cpx #L0916
+ beq L0706
+ ldaa #$01
+ clrb
+ jsr L0589
+ bra L070A
+L0706 bsr L06B4
+ stx $0A
+L070A ldaa $0B
+ ldab $0A
+ jsr L058B
+ ldaa $03
+ ldab $02
+ ldx $BE
+ cpx #ENTRY
+ beq L072E
+ bsr L0732
+ bcc L072C
+ ldx $BE
+ cpx #$00C0
+ bne L072E
+L0727 ldab #$D2
+L0729 jmp L0859
+L072C bsr L0786
+L072E bsr L0740
+ bra L0781
+L0732 jsr L02FC
+ beq L073F
+ bsr L0786
+L0739 cpx #ENTRY
+ bne L0732
+ sec
+L073F rts
+L0740 bsr L0742
+L0742 bsr L0744
+L0744 jsr L06A0
+ dex
+ dex
+ jmp L0497
+L074C ldab #$DC
+ bra L0729
+L0750 jsr L0617
+ stx $0A
+ ldx $BE
+ bcc L075D
+ ldaa $01,x
+ ldab $00,x
+L075D bsr L0739
+ bcs L074C
+ stx $BE
+ ldaa $05,x
+ ldab $04,x
+ ldx $00,x
+ jsr L0493
+ ldx $BE
+ cmpb $02,x
+ sec
+ blt L077A
+ clc
+ bgt L077A
+ cmpa $03,x
+ beq L078D
+L077A rora
+ eora $04,x
+ bmi L078D
+ bsr L0786
+L0781 stx $BE
+ ldx $0A
+ rts
+L0786 bsr L0788
+L0788 inx
+ inx
+ inx
+ inx
+ rts
+L078D ldx $06,x
+ rts
+L0790 stx $02
+ ldaa $02
+ beq L07D7
+ ldx $10
+ stx $00
+ ldx $02
+ jsr L0372
+ bne L07A3
+ bsr L07DA
+L07A3 jsr L0617
+ bcs L07D7
+ psha
+ pshb
+ stx $02
+ ldx $00
+ bsr L07E7
+ bne L07BB
+ ldaa #$3F
+ bsr L07EC
+ bsr L07EA
+ jsr L012C
+L07BB jsr L069E
+ bsr L07DA
+ stx $00
+ tsx
+ ldx $00,x
+ ins
+ ins
+ jsr L0497
+ ldx $02
+ bsr L07E7
+ beq L07DF
+ cmpa #$2C
+ bne L07D7
+ inx
+ bra L07A3
+L07D7 jmp L016B
+L07DA bsr L07E0
+ bne L07DF
+ inx
+L07DF rts
+L07E0 psha
+ bsr L07E7
+ cmpa #$2C
+ pula
+ rts
+L07E7 jmp L0456
 L07EA ldaa #$20
 L07EC jmp L043F
- db $5F,$86,$01,$BD,$01,$A6,$C6,$7F
- db $86,$FF,$36,$8D,$EB,$32,$27,$0E
- db $BD,$06,$9E,$BD,$01,$A6,$8D,$D9
- db $26,$04,$08,$BD,$06,$9E,$97,$0D
- db $D7,$0C,$DE,$0C,$2E,$05,$CE,$7F
- db $FF,$DF,$0C,$BD,$02,$7A,$20,$02
- db $8D,$10,$96,$0D,$D6,$0C,$BD,$02
- db $FC,$24,$F5,$86,$03,$8D,$BE
+L07EF clrb
+ ldaa #$01
+ jsr L01A6
+ ldab #$7F
+ ldaa #$FF
+ psha
+ bsr L07E7
+ pula
+ beq L080D
+ jsr L069E
+ jsr L01A6
+ bsr L07E0
+ bne L080D
+ inx
+ jsr L069E
+L080D staa $0D
+ stab $0C
+ ldx $0C
+ bgt L081A
+ ldx #$7FFF
+ stx $0C
+L081A jsr L027A
+ bra L0821
+L081F bsr L0831
+L0821 ldaa $0D
+ ldab $0C
+ jsr L02FC
+ bcc L081F
+ ldaa #$03
+ bsr L07EC
 L082E jmp L01CB
 L0831 ldaa #$02
  bsr L07EC
@@ -555,7 +1017,7 @@ L0859 lds #$A047
  bsr L083C
  bsr L0831
  bra L082E
- db $BD,$06,$9E
+L0871 jsr L069E
 L0874 psha
  pshb
  stx $04
@@ -581,14 +1043,19 @@ L089C db $01
  db $2C,$49,$4E,$50,$55,$D4,$07,$90
  db $50,$D2,$03,$2C,$49,$CE,$07,$90
  db $53,$54,$4F,$D0,$01,$AB,$45,$4E
- db $C4,$01,$CB,$FF,$06,$D2,$52,$4E
- db $44,$A8,$05,$E1,$41,$42,$53,$A8
- db $04,$9C,$4D,$4F,$44,$A8,$05,$CC
- db $55,$53,$52,$A8,$05,$F3,$FF,$05
- db $AD,$54,$CF,$12,$34,$53,$54,$45
- db $D0,$AB,$CD,$43,$48,$52,$A8,$03
- db $60,$54,$41,$42,$A8,$03,$65,$FF
- db $08,$71
+ db $C4,$01,$CB,$FF
+L08F1 db $06
+ db $D2,$52,$4E,$44,$A8,$05,$E1,$41
+ db $42,$53,$A8,$04,$9C,$4D,$4F,$44
+ db $A8,$05,$CC,$55,$53,$52,$A8,$05
+ db $F3,$FF
+L090C db $05
+ db $AD,$54,$CF
+L0910 db $12
+ db $34,$53,$54,$45,$D0
+L0916 db $AB
+ db $CD,$43,$48,$52,$A8,$03,$60,$54
+ db $41,$42,$A8,$03,$65,$FF,$08,$71
 ERROR_MSG db $45
  db $52,$52,$4F,$52,$20,$00
 READY_MSG db $52
@@ -604,16 +1071,3 @@ L0949 cmpa #$25
  bne L094F
  ldaa #$40
 L094F rts
-AUTO_HELPER db $BD
- db $06,$9E,$6D,$00,$26,$0B,$80,$0A
- db $C2,$00,$97,$09,$D7,$08,$7E,$01
- db $DC,$39
-DIRECT_END_HELPER bcs L096F
- stx $04
- ldaa $04
- beq L0973
- inx
- jmp L02AF
-L096F inx
- jmp L02BA
-L0973 jmp L01CB
