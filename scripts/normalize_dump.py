@@ -34,17 +34,16 @@ def parse_u8(value: str) -> int:
 
 
 ADDRESS_PREFIX = re.compile(r"^\s*([0-9A-Fa-f]{4}):\s*(.*)$")
+DUMP_SIZE = 0x0950 - 0x0100
 
 
 # The array subscript must leave X at the source cursor. $054E also moves
 # X to the expression stack; calling the factor parser at $0565 avoids that.
-ARRAY_FIX_PATCHES = {0x062B: 0x65}
+ARRAY_FIX_ADDRESS = 0x062B
 
 
 def parse_tokens(text: str, base: int) -> list[int]:
     values: list[int] = []
-    index = 0
-    cursor = 0
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if not line:
@@ -53,29 +52,15 @@ def parse_tokens(text: str, base: int) -> list[int]:
         match = ADDRESS_PREFIX.match(raw_line)
         if match:
             address = int(match.group(1), 16)
-            cursor = address - base
-            if cursor < 0:
-                raise ValueError(f"line {line_no} address before base: {address:#06x} < {base:#06x}")
+            expected = base + len(values)
+            if address != expected:
+                raise ValueError(f"line {line_no} starts at {address:#06x}, expected {expected:#06x}")
             line = match.group(2).strip()
-            if not line:
-                continue
-
-        if cursor > len(values):
-            raise ValueError(f"line {line_no} introduces a gap before offset {cursor:#06x}")
 
         for token in line.split():
-            if len(token) != 2:
-                raise ValueError(f"line {line_no} token {index} has invalid width: {token!r}")
-            try:
-                value = int(token, 16)
-            except ValueError as exc:
-                raise ValueError(f"line {line_no} token {index} is not hex: {token!r}") from exc
-            if cursor == len(values):
-                values.append(value)
-            else:
-                values[cursor] = value
-            cursor += 1
-            index += 1
+            if not re.fullmatch(r"[0-9A-Fa-f]{2}", token):
+                raise ValueError(f"line {line_no} has invalid byte: {token!r}")
+            values.append(int(token, 16))
     return values
 
 
@@ -89,47 +74,31 @@ def load_corrections(path: Path | None) -> dict[int, int]:
     return corrections
 
 
-def apply_patch_bytes(values: list[int], base: int, patch: dict[int, int]) -> list[dict[str, str]]:
-    applied: list[dict[str, str]] = []
-    for address, replacement in sorted(patch.items()):
-        offset = address - base
-        if offset < 0:
-            raise ValueError(f"patch address before base: {address:#06x}")
-        while offset >= len(values):
-            values.append(0)
-        old = values[offset]
-        values[offset] = replacement
-        applied.append(
-            {
-                "address": f"{address:#06x}",
-                "old": f"{old:#04x}",
-                "new": f"{replacement:#04x}",
-            }
-        )
-    return applied
+def apply_correction(
+    values: list[int], base: int, address: int, replacement: int, *, expected: int | None = None
+) -> dict[str, str]:
+    offset = address - base
+    if not 0 <= offset < len(values):
+        raise ValueError(f"correction address out of range: {address:#06x}")
+    old = values[offset]
+    if expected is not None and old != expected:
+        raise ValueError(f"at {address:#06x}: expected {expected:#04x}, found {old:#04x}")
+    values[offset] = replacement
+    return {"address": f"{address:#06x}", "old": f"{old:#04x}", "new": f"{replacement:#04x}"}
 
 
 def main() -> int:
     args = parse_args()
     base = int(args.base, 0)
-    values = parse_tokens(args.dump.read_text(), base)
-    corrections = load_corrections(args.corrections)
-    applied: list[dict[str, str]] = []
-    applied.extend(apply_patch_bytes(values, base, ARRAY_FIX_PATCHES))
-    if corrections:
-        for address, replacement in sorted(corrections.items()):
-            offset = address - base
-            if offset < 0 or offset >= len(values):
-                raise ValueError(f"correction address out of range: {address:#06x}")
-            old = values[offset]
-            values[offset] = replacement
-            applied.append(
-                {
-                    "address": f"{address:#06x}",
-                    "old": f"{old:#04x}",
-                    "new": f"{replacement:#04x}",
-                }
-            )
+    try:
+        values = parse_tokens(args.dump.read_text(), base)
+        if len(values) != DUMP_SIZE:
+            raise ValueError(f"expected {DUMP_SIZE} bytes, found {len(values)}")
+        applied = [apply_correction(values, base, ARRAY_FIX_ADDRESS, 0x65, expected=0x4E)]
+        for address, replacement in sorted(load_corrections(args.corrections).items()):
+            applied.append(apply_correction(values, base, address, replacement))
+    except ValueError as exc:
+        raise SystemExit(f"{args.dump}: {exc}") from exc
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(bytes(values))

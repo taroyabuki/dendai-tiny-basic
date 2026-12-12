@@ -97,7 +97,8 @@ python3 scripts/run_harness.py build/dendai-tiny-basic.bin \
   --command 'RUN'
 ```
 
-出力 transcript を保存したい場合は `--output` を使います。REPL の場合も終了時に transcript を保存します。
+バッチ実行の画面では、入力待ちの `#` だけの行を省略し、`PRINT "#"` の出力は表示します。
+`--output` を使うとプロンプトを含む transcript を保存できます。REPL の場合も終了時に transcript を保存します。
 
 ```bash
 python3 scripts/run_harness.py build/dendai-tiny-basic.bin demos/sample.bas \
@@ -106,9 +107,13 @@ python3 scripts/run_harness.py build/dendai-tiny-basic.bin demos/sample.bas \
 ```
 
 調査用に `--stop-at-pc`、`--trace-pc`、`--watch-write`、`--dump-memory` も使えます。
+`--trace-on-stop 0` を指定すると停止直前の命令履歴を表示しません。
 命令数上限や未実装命令による停止は終了コード `1`、通常の入力終了・monitor への終了・指定 PC での停止は `0` です。BASIC の `ERROR n` は処理系内で回復する言語エラーであり、ホストの異常停止とは区別します。
 
 ## 生成物を更新する
+
+再生成と `--check` のどちらでも、ダンプが `$0100–$094F` の連続した2,128バイトであり、
+補正前の `$062B` が `$4E` であることを確認します。欠落、重複、サイズ違い、補正前の値違いを検出した場合は、既存の生成物を上書きせずに停止します。
 
 生成物を一式再作成して整合性まで確認する手順です。
 
@@ -425,6 +430,15 @@ LET のオペランド解析ルーチン `$0651` を直接実行した。
 `tests/test_review_regressions.py::test_array_call_contract_without_source_translation`
 に回帰テストとして保存した。独立コアでの検証は開発時の照合であり、
 通常のテスト実行に外部 CPU コアは必要ない。
+
+### 2026年12月12日の再検証
+
+`$02B0` を `$0E` に訂正したダンプと生成バイナリを比較し、差分が配列処理の
+`$062B`（`$4E` → `$65`）の1バイトだけであることを確認した。
+両方を上記の2つのCPU実装で各104ケース実行し、停止理由、表示、変数、保存したプログラムを比較した。
+CPU実装間の比較は208組すべてで一致した。補正前後では101ケースが一致し、
+差が出たのは `@(1)`、別名の `%(1)`、式を添字にした `@(I+1)` の3ケースだった。
+即時実行と `AUTO` は補正前後で一致した。
 
 ### 他の転記箇所が原因ではないかの再照合
 

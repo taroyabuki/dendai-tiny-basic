@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import signal
 import sys
@@ -31,9 +31,12 @@ class Monitor:
     output: list[int]
     halted: bool = False
     input_provider: Callable[[], bytes | None] | None = None
+    input_offsets: list[int] = field(default_factory=list)
 
     def get_char(self) -> int:
         if not self.input_bytes and self.input_provider is not None:
+            # Mark the output boundary before each input request, including EOF.
+            self.input_offsets.append(len(self.output))
             self.input_bytes.extend(self.input_provider() or b"")
         if not self.input_bytes:
             raise EndOfInput()
@@ -882,27 +885,38 @@ def print_result_summary(
         f"pc: {result.cpu.pc:04X} sp: {result.cpu.sp:04X} "
         f"x: {result.cpu.x:04X} a: {result.cpu.a:02X} b: {result.cpu.b:02X}"
     )
-    print("trace:")
-    for pc, opcode in result.cpu.trace[-trace_on_stop:]:
-        print(f"  {pc:04X}: {opcode:02X}")
+    if trace_on_stop > 0:
+        print("trace:")
+        for pc, opcode in result.cpu.trace[-trace_on_stop:]:
+            print(f"  {pc:04X}: {opcode:02X}")
     if dump_memory_ranges:
         print("memory:")
         for start, count in dump_memory_ranges:
             print(f"  {start:04X}: {format_memory(result.cpu, start, count)}")
     if include_transcript:
         print("--- transcript start ---")
-        print(format_transcript_for_display(result.text))
+        monitor = result.cpu.monitor
+        print(format_transcript_for_display(monitor.output, monitor.input_offsets))
         print("--- transcript end ---")
 
 
-def format_transcript_for_display(text: str) -> str:
-    lines = text.splitlines(keepends=True)
-    if not lines:
-        return text
-    filtered_lines = [line for line in lines if line.rstrip("\r\n") != "#"]
-    if len(filtered_lines) == len(lines):
-        return text
-    return "".join(filtered_lines).rstrip("\r\n")
+def format_transcript_for_display(output: list[int], input_offsets: list[int]) -> str:
+    """Hide standalone prompts only at actual monitor input requests."""
+    parts = []
+    start = 0
+    for end in input_offsets:
+        if end <= start or output[end - 1] != ord("#"):
+            continue
+        part = render_output(output[start:end])
+        if part == "#" or part.endswith("\n#"):
+            parts.append(part[:-1])
+            start = end
+            if output[start:start + 2] == [0x0D, 0x0A]:
+                start += 2
+    if not parts:
+        return render_output(output)
+    parts.append(render_output(output[start:]))
+    return "".join(parts).rstrip("\r\n")
 
 
 def result_exit_code(result: RunResult) -> int:
@@ -944,7 +958,7 @@ def main() -> int:
         "--trace-on-stop",
         type=int,
         default=20,
-        help="Number of trailing executed PCs/opcodes to print when the run stops.",
+        help="Number of trailing executed PCs/opcodes to print when the run stops (0 disables).",
     )
     parser.add_argument(
         "--stop-at-pc",

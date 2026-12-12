@@ -394,3 +394,29 @@ def test_cli_reports_execution_failure(arguments, reason):
     )
     assert result.returncode == 1
     assert reason in result.stdout
+
+
+def test_batch_display_preserves_printed_hash_and_raw_transcript(tmp_path):
+    transcript = tmp_path / "session.txt"
+    result = subprocess.run(
+        [sys.executable, "scripts/run_harness.py", "build/dendai-tiny-basic.bin",
+         "--command", 'PRINT "#"', "--command", '10 PRINT "#"',
+         "--command", "20 PRINT CHR(35)", "--command", "RUN",
+         "--output", transcript, "--trace-on-stop", "0"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    )
+    assert "trace:" not in result.stdout
+    assert result.stdout.splitlines().count("#") == 3
+    assert "\n#\n#\n" in result.stdout
+    # Four commands and the final prompt, plus the three printed lines.
+    assert transcript.read_text().splitlines().count("#") == 8
+
+
+def test_positive_trace_limit_prints_requested_number_of_instructions():
+    result = subprocess.run(
+        [sys.executable, "scripts/run_harness.py", "build/dendai-tiny-basic.bin",
+         "--command", "PRINT 1", "--trace-on-stop", "2"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    )
+    trace = result.stdout.split("trace:\n")[1].split("--- transcript start ---")[0]
+    assert len(trace.splitlines()) == 2

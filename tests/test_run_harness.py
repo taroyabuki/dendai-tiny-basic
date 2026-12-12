@@ -118,13 +118,15 @@ class RunHarnessTests(unittest.TestCase):
         self.assertEqual(text, "\r\nA#")
 
     def test_format_transcript_for_display_hides_hash_prompt_lines(self) -> None:
+        output = list(b"\r\nREADY\r\n#\r\n#\r\n1\r\n\r\nREADY\r\n#")
         self.assertEqual(
-            format_transcript_for_display("\r\nREADY\r\n#\r\n#\r\n1\r\n\r\nREADY\r\n#"),
+            format_transcript_for_display(output, [10, 13, len(output)]),
             "\r\nREADY\r\n1\r\n\r\nREADY",
         )
 
     def test_format_transcript_for_display_keeps_inline_hash_text(self) -> None:
-        self.assertEqual(format_transcript_for_display("\r\n10 LET A=#(1)\r\n"), "\r\n10 LET A=#(1)\r\n")
+        text = "\r\n10 LET A=#(1)\r\n"
+        self.assertEqual(format_transcript_for_display(list(text.encode()), []), text)
 
     def test_parse_memory_ranges_accepts_hex_and_decimal(self) -> None:
         self.assertEqual(parse_memory_ranges(["0x00FA:8", "16:4"]), [(0x00FA, 8), (16, 4)])
